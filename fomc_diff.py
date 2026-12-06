@@ -79,8 +79,13 @@ TICKER = [
 #          "yagmur" (düşen veri yağmuru), "yildiz" (ortadan fırlayan yıldızlar),
 #          "aurora" (renk değiştiren ışık), "ag" (imleçle etkileşen düğüm ağı), "izgara" (perspektif ızgara)
 ARKAPLAN = True
-ARKAPLAN_STIL = "yagmur"
+ARKAPLAN_STIL = "akis"
 ARKAPLAN_YOGUNLUK = 1.0      # 0.5 = daha silik, 1.5 = daha belirgin
+# Otomatik değişim: arka plan kendiliğinden, yumuşak geçişle sıradaki stile geçer.
+# Sayfada O tuşu otomatik değişimi açıp kapatır. Kapatmak için ARKAPLAN_OTO = False yap.
+ARKAPLAN_OTO = True
+ARKAPLAN_OTO_SN = 30         # kaç saniyede bir değişsin
+ARKAPLAN_OTO_LISTE = ["akis", "yagmur", "girdap", "yildiz", "ipek", "aurora"]   # sıra bu; "ag" ve "izgara" da eklenebilir
 
 RAIL_STYLE = "mum"      # "mum" = mum grafiği, "cizgi" = çizgi/alan grafiği
 RAIL_LEFT = [("FOREXCOM:NSXUSD", "Nasdaq 100"), ("FOREXCOM:XAUUSD", "Altın")]
@@ -633,7 +638,7 @@ del{background:var(--del);color:#ffdede;border-radius:3px;padding:0 3px}
 @keyframes pop{from{opacity:0;transform:scale(.3)}to{opacity:1;transform:none}}
 @keyframes rise{from{transform:scaleY(0)}to{transform:none}}
 @media(max-width:1699px){.tickrow{display:block}.hist{display:none}}
-#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none}
+#bg{position:fixed;inset:0;width:100%;height:100%;z-index:-1;pointer-events:none;transition:opacity .9s ease}
 .hero,.panel,.rchart,.ticker{-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px)}
 #bgtoast{position:fixed;left:50%;bottom:74px;transform:translateX(-50%);padding:.3rem .9rem;border-radius:99px;background:rgba(0,0,0,.65);color:var(--fg);font-size:.8rem;opacity:0;transition:opacity .3s;pointer-events:none;z-index:6}
 #bgtoast.show{opacity:1}
@@ -744,10 +749,12 @@ setTimeout(function(){var t=document.getElementById('ticker');
 (function(){
  var cv=document.getElementById('bg'); if(!cv) return;
  var K=@@BG_K@@, on=@@BG_ON@@, NAMES=['akis','girdap','ipek','yagmur','yildiz','aurora','ag','izgara'],
-     LABEL={akis:'Akış',girdap:'Girdap',ipek:'İpek',yagmur:'Yağmur',yildiz:'Yıldız',aurora:'Aurora',ag:'Ağ',izgara:'Izgara'}, style='@@BG_STYLE@@';
+     LABEL={akis:'Akış',girdap:'Girdap',ipek:'İpek',yagmur:'Yağmur',yildiz:'Yıldız',aurora:'Aurora',ag:'Ağ',izgara:'Izgara'}, style='@@BG_STYLE@@', AUTO=@@BG_AUTO@@, SEC=@@BG_SEC@@, LIST=@@BG_LIST@@;
  if(NAMES.indexOf(style)<0) style='aurora';
  try{ if(localStorage.getItem('bgOff')==='1') on=false;
-      var st0=localStorage.getItem('bgStyle3'); if(st0&&NAMES.indexOf(st0)>=0) style=st0; }catch(e){}
+      var st0=localStorage.getItem('bgStyle4'); if(st0&&NAMES.indexOf(st0)>=0) style=st0;
+      var ao=localStorage.getItem('bgAuto4'); if(ao==='1') AUTO=true; if(ao==='0') AUTO=false; }catch(e){}
+ LIST=LIST.filter(function(n){return NAMES.indexOf(n)>=0;}); if(LIST.length<2) AUTO=false;
  var ctx=cv.getContext('2d'), S=.75, W=0, H=0, still=matchMedia('(prefers-reduced-motion: reduce)').matches;
  var mx=-1e4, my=-1e4, last=0;
  addEventListener('pointermove',function(e){mx=e.clientX*S;my=e.clientY*S;});
@@ -931,16 +938,25 @@ setTimeout(function(){var t=document.getElementById('ticker');
  var toastT=0;
  function toast(msg){var el=document.getElementById('bgtoast'); if(!el) return; el.textContent=msg; el.classList.add('show');
   clearTimeout(toastT); toastT=setTimeout(function(){el.classList.remove('show');},1500);}
- function setStyle(n){style=n; ctx.clearRect(0,0,W,H); ST[style].init(); try{localStorage.setItem('bgStyle3',n)}catch(e){} if(still&&on) warm(); toast('Arka plan: '+LABEL[n]);}
+ function setStyle(n){style=n; ctx.clearRect(0,0,W,H); ST[style].init(); try{localStorage.setItem('bgStyle4',n)}catch(e){} if(still&&on) warm(); toast('Arka plan: '+LABEL[n]);}
+ var swapT=0, autoT=0;
+ function swap(n){                                           /* yumuşak geçiş: söner, stil değişir, yeniden belirir */
+  cv.style.opacity=0; clearTimeout(swapT);
+  swapT=setTimeout(function(){style=n; ST[style].init(); warm(); cv.style.opacity=1; toast('Arka plan: '+LABEL[n]);},900);
+ }
+ function autoNext(){ if(!on||!AUTO||document.hidden||still) return;
+  var i=LIST.indexOf(style); swap(LIST[(i+1)%LIST.length]); }
+ function autoReset(){ clearInterval(autoT); if(AUTO&&!still) autoT=setInterval(autoNext,Math.max(5,SEC)*1000); }
  function start(){cv.style.display='block'; if(still){warm();} else {last=0; requestAnimationFrame(frame);} }
  function stop(){cv.style.display='none';}
  addEventListener('resize',resize);
- resize(); if(on) start(); else stop();
+ resize(); if(on) start(); else stop(); autoReset();
  addEventListener('keydown',function(e){
   if(e.target&&/input|textarea/i.test(e.target.tagName)) return;
   var k=(e.key||'').toLowerCase();
   if(k==='b'){on=!on; try{localStorage.setItem('bgOff',on?'0':'1')}catch(x){} if(on) start(); else stop(); toast(on?'Arka plan açık':'Arka plan kapalı');}
-  if(k==='t'){var n=NAMES[(NAMES.indexOf(style)+1)%NAMES.length]; if(!on){on=true;try{localStorage.setItem('bgOff','0')}catch(x){} start();} setStyle(n);}
+  if(k==='t'){var n=NAMES[(NAMES.indexOf(style)+1)%NAMES.length]; if(!on){on=true;try{localStorage.setItem('bgOff','0')}catch(x){} start();} cv.style.opacity=1; clearTimeout(swapT); setStyle(n); autoReset();}
+  if(k==='o'){AUTO=!AUTO; try{localStorage.setItem('bgAuto4',AUTO?'1':'0')}catch(x){} autoReset(); toast(AUTO?'Otomatik değişim açık ('+SEC+' sn)':'Otomatik değişim kapalı');}
  });
 })();
 </script>
@@ -974,6 +990,7 @@ def render(body, added, removed, ratio, d_old, d_new, old, new):
         "NOW_ISO": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "HIST_L": hist_l, "HIST_R": hist_r,
         "BG_ON": "true" if ARKAPLAN else "false", "BG_K": str(float(ARKAPLAN_YOGUNLUK)), "BG_STYLE": ARKAPLAN_STIL,
+        "BG_AUTO": "true" if ARKAPLAN_OTO else "false", "BG_SEC": str(int(ARKAPLAN_OTO_SN)), "BG_LIST": json.dumps(ARKAPLAN_OTO_LISTE),
         "RCH_L": rail_charts(RAIL_LEFT), "RCH_R": rail_charts(RAIL_RIGHT),
         "TICKER": json.dumps({
             "symbols": [{"proName": p, "title": t} for p, t in TICKER],
